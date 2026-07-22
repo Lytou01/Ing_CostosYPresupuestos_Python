@@ -1,6 +1,7 @@
 build/
 dist/
 *.spec
+.vercel/
 __pycache__/
 *.pyc
 *.pyo

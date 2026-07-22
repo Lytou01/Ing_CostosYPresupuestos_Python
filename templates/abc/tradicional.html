@@ -17,25 +17,25 @@
     <p class="text-txt-sec mt-1">Defina el CIF estimado total y la base de asignación tradicional</p>
 </div>
 
-<form method="POST">
+<form method="POST" novalidate>
     <div class="bg-white rounded-xl border border-gray-200 p-5 space-y-4 max-w-xl">
         <div>
             <label class="block text-xs text-txt-sec mb-1">CIF estimado total (S/.)</label>
             <input type="number" step="any" min="0" name="cif_estimado" id="cif_estimado"
-                   value="{{ caso.cif_estimado_total }}"
+                   value="{{ old.get('cif_estimado', caso.cif_estimado_total) if old else caso.cif_estimado_total }}"
                    oninput="calcularTasa()"
                    class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-navy-900/20">
         </div>
         <div>
             <label class="block text-xs text-txt-sec mb-1">Base de asignación tradicional (S/.)</label>
             <input type="number" step="any" min="0" name="base_asignacion" id="base_asignacion"
-                   value="{{ caso.base_asignacion_tradicional }}"
+                   value="{{ old.get('base_asignacion', caso.base_asignacion_tradicional) if old else caso.base_asignacion_tradicional }}"
                    oninput="calcularTasa()"
                    class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-navy-900/20">
         </div>
         <div>
             <label class="block text-xs text-txt-sec mb-1">Origen de la base</label>
-            <input type="text" name="origen_base" value="{{ caso.origen_base }}"
+            <input type="text" name="origen_base" value="{{ old.get('origen_base', caso.origen_base) if old else caso.origen_base }}"
                    placeholder="Ej. Mano de obra directa estimada total"
                    class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-navy-900/20">
         </div>

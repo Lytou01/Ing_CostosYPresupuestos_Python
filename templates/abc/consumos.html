@@ -25,7 +25,7 @@
 <div class="mb-6 p-4 bg-red-50 border border-red-200 rounded-lg text-red-700 text-sm">{{ error }}</div>
 {% endif %}
 
-<form method="POST">
+<form method="POST" novalidate>
     <div class="bg-white rounded-xl border border-gray-200 p-5 overflow-x-auto">
         <table class="w-full text-sm">
             <thead>
@@ -41,10 +41,11 @@
                 <tr class="border-b border-gray-100">
                     <td class="px-3 py-2 font-medium text-navy-900">{{ partida.impulsador }}</td>
                     {% for p in caso.productos %}
+                    {% set key = 'consumo_' ~ p.nombre ~ '_' ~ partida.impulsador %}
                     <td class="px-3 py-2">
-                        {% set consumo = caso.consumos.get(p.nombre, {}).get(partida.impulsador, 0) %}
-                        <input type="number" step="any" min="0" name="consumo_{{ p.nombre }}_{{ partida.impulsador }}"
-                               value="{{ consumo }}"
+                        {% set consumo_saved = caso.consumos.get(p.nombre, {}).get(partida.impulsador, 0) %}
+                        <input type="number" step="any" min="0" name="{{ key }}"
+                               value="{{ old.get(key, consumo_saved) if old else consumo_saved }}"
                                class="w-full px-2 py-1.5 border border-gray-300 rounded text-sm text-right">
                     </td>
                     {% endfor %}

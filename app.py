@@ -8,6 +8,11 @@ from src.estado import caso_abc, mp_lotes, kardex_mp, ordenes, orden_id_counter,
 from src.calculos.inventario import ingresar_lote, requisicion_materiales
 from src.calculos.ordenes import calcular_costo_orden
 from src.modelos.orden_trabajo import OrdenDeTrabajo
+from src.validacion import (
+    validar_texto, validar_entero, validar_entero_positivo,
+    validar_decimal, validar_decimal_positivo,
+    validar_porcentaje, armar_mensaje_error,
+)
 
 app = Flask(__name__)
 app.secret_key = "costeo-abc-dev-key"
@@ -44,30 +49,31 @@ def inventario_dashboard():
         accion = request.form.get("accion", "")
 
         if accion == "ingresar":
-            try:
-                cantidad = float(request.form.get("cantidad", "0"))
-                costo_unitario = float(request.form.get("costo_unitario", "0"))
-                fecha = request.form.get("fecha", "")
-                if cantidad <= 0:
-                    raise ValueError
-                lote = ingresar_lote(cantidad, costo_unitario, fecha)
-                flash(f"Lote {lote.id} ingresado: {cantidad} u. x S/. {costo_unitario:.2f}", "success")
-            except (ValueError, TypeError):
-                error = "Ingrese valores numéricos válidos (cantidad > 0)."
+            errores = []
+            ok_cant, cantidad, e1 = validar_entero_positivo(request.form.get("cantidad", ""), "Cantidad")
+            errores.extend(e1)
+            ok_costo, costo_unitario, e2 = validar_decimal(request.form.get("costo_unitario", ""), "Costo unitario")
+            errores.extend(e2)
+            fecha = request.form.get("fecha", "")
+            if errores:
+                error = armar_mensaje_error(errores)
+            else:
+                lote = ingresar_lote(float(cantidad), costo_unitario, fecha)
+                flash(f"Lote {lote.id} ingresado: {int(cantidad)} u. x S/. {costo_unitario:.2f}", "success")
 
         elif accion == "requisitar":
-            try:
-                cantidad = float(request.form.get("cantidad_req", "0"))
-                if cantidad <= 0:
-                    raise ValueError
-                res = requisicion_materiales(cantidad)
+            errores = []
+            ok_cant, cantidad, e1 = validar_entero_positivo(request.form.get("cantidad_req", ""), "Cantidad a requisitar")
+            errores.extend(e1)
+            if errores:
+                error = armar_mensaje_error(errores)
+            else:
+                res = requisicion_materiales(float(cantidad))
                 if res.error:
                     error = res.error
                 else:
                     resultado = res
                     flash(f"Requisición exitosa: S/. {res.costo_total:.2f}", "success")
-            except (ValueError, TypeError):
-                error = "Ingrese un valor numérico válido."
 
     return render_template(
         "inventario/dashboard.html",
@@ -75,6 +81,7 @@ def inventario_dashboard():
         movimientos=list(reversed(kardex_mp[-50:])),
         resultado=resultado,
         error=error,
+        old=request.form,
     )
 
 
@@ -89,35 +96,55 @@ def ordenes_listar():
 @app.route("/ordenes/nueva", methods=["GET", "POST"])
 def ordenes_nueva():
     if request.method == "GET":
-        return render_template("ordenes/nueva.html")
+        global orden_id_counter
+        siguiente = orden_id_counter + 1
+        return render_template("ordenes/nueva.html", siguiente_orden=siguiente)
+
+    errores = []
+    ok_cliente, cliente, e = validar_texto(request.form.get("cliente", ""), "Cliente", min_len=2, max_len=100)
+    errores.extend(e)
+    ok_desc, descripcion, e = validar_texto(request.form.get("descripcion", ""), "Descripción", min_len=2, max_len=200)
+    errores.extend(e)
+    ok_cant, cantidad_unidades, e = validar_entero_positivo(request.form.get("cantidad_unidades", ""), "Cantidad de unidades")
+    errores.extend(e)
+    ok_hmod, horas_mod, e = validar_decimal(request.form.get("horas_mod", ""), "Horas MOD")
+    errores.extend(e)
+    ok_th, tarifa_hora, e = validar_decimal(request.form.get("tarifa_hora", ""), "Tarifa por hora")
+    errores.extend(e)
+    ok_tcif, tasa_cif, e = validar_decimal(request.form.get("tasa_cif", ""), "Tasa CIF")
+    errores.extend(e)
+    ok_bcif, base_cif_real, e = validar_decimal(request.form.get("base_cif_real", ""), "Base CIF real")
+    errores.extend(e)
+
+    if errores:
+        return render_template("ordenes/nueva.html", error=armar_mensaje_error(errores),
+                               siguiente_orden=orden_id_counter + 1,
+                               old=request.form)
 
     try:
-        global orden_id_counter
         orden_id_counter += 1
         new_id = orden_id_counter
 
         orden = OrdenDeTrabajo(
             id=new_id,
-            numero_orden=request.form.get("numero_orden", f"OT-{new_id:03d}"),
-            cliente=request.form.get("cliente", ""),
-            descripcion=request.form.get("descripcion", ""),
-            cantidad_unidades=int(request.form.get("cantidad_unidades", "0")),
-            horas_mod=float(request.form.get("horas_mod", "0")),
-            tarifa_hora=float(request.form.get("tarifa_hora", "0")),
-            tasa_cif=float(request.form.get("tasa_cif", "0")),
-            base_cif_real=float(request.form.get("base_cif_real", "0")),
+            numero_orden=f"OT-{new_id:03d}",
+            cliente=cliente,
+            descripcion=descripcion,
+            cantidad_unidades=int(cantidad_unidades),
+            horas_mod=horas_mod,
+            tarifa_hora=tarifa_hora,
+            tasa_cif=tasa_cif,
+            base_cif_real=base_cif_real,
             fecha=date.today().isoformat(),
         )
-        if orden.cantidad_unidades <= 0:
-            raise ValueError
-
         orden = calcular_costo_orden(orden)
         ordenes.append(orden)
         flash(f"Orden {orden.numero_orden} creada exitosamente.", "success")
         return redirect(url_for("ordenes_detalle", id=orden.id))
 
     except (ValueError, TypeError):
-        return render_template("ordenes/nueva.html", error="Verifique los datos ingresados.")
+        return render_template("ordenes/nueva.html", error="Error inesperado al crear la orden.",
+                               siguiente_orden=orden_id_counter)
 
 
 @app.route("/ordenes/<int:id>")
@@ -137,21 +164,21 @@ def ordenes_materiales(id):
         flash("La orden está cerrada.", "error")
         return redirect(url_for("ordenes_detalle", id=orden.id))
 
-    try:
-        cantidad = float(request.form.get("cantidad", "0"))
-        if cantidad <= 0:
-            raise ValueError
-        res = requisicion_materiales(cantidad)
-        if res.error:
-            flash(res.error, "error")
-            return redirect(url_for("ordenes_detalle", id=orden.id))
-        orden.cmd = res.costo_total
-        orden = calcular_costo_orden(orden)
-        flash(f"Materiales asignados: S/. {res.costo_total:.2f}", "success")
+    errores = []
+    ok_cant, cantidad, e = validar_entero_positivo(request.form.get("cantidad", ""), "Cantidad")
+    errores.extend(e)
+    if errores:
+        flash(armar_mensaje_error(errores), "error")
         return redirect(url_for("ordenes_detalle", id=orden.id))
-    except (ValueError, TypeError):
-        flash("Ingrese una cantidad válida.", "error")
+
+    res = requisicion_materiales(float(cantidad))
+    if res.error:
+        flash(res.error, "error")
         return redirect(url_for("ordenes_detalle", id=orden.id))
+    orden.cmd = res.costo_total
+    orden = calcular_costo_orden(orden)
+    flash(f"Materiales asignados: S/. {res.costo_total:.2f}", "success")
+    return redirect(url_for("ordenes_detalle", id=orden.id))
 
 
 @app.route("/ordenes/<int:id>/cerrar", methods=["POST"])
@@ -177,23 +204,61 @@ def procesos_informe():
     error = None
 
     if request.method == "POST":
-        try:
+        errores = []
+
+        ok_dpto, departamento, e = validar_texto(request.form.get("departamento", ""), "Departamento", min_len=2)
+        errores.extend(e)
+        ok_per, periodo, e = validar_texto(request.form.get("periodo", ""), "Período", min_len=2)
+        errores.extend(e)
+
+        ok_ui, u_iniciales, e = validar_entero(request.form.get("u_iniciales", ""), "U. iniciales")
+        errores.extend(e)
+        ok_uc, u_comenzadas, e = validar_entero(request.form.get("u_comenzadas", ""), "U. comenzadas")
+        errores.extend(e)
+        ok_ut, u_terminadas, e = validar_entero(request.form.get("u_terminadas", ""), "U. terminadas")
+        errores.extend(e)
+        ok_uf, u_finales, e = validar_entero(request.form.get("u_finales", ""), "U. finales")
+        errores.extend(e)
+
+        ok_paim, p_avance_inicial_md, e = validar_porcentaje(request.form.get("p_avance_inicial_md", ""), "% Avance inicial MD")
+        errores.extend(e)
+        ok_paic, p_avance_inicial_conv, e = validar_porcentaje(request.form.get("p_avance_inicial_conv", ""), "% Avance inicial conversión")
+        errores.extend(e)
+        ok_pafm, p_avance_final_md, e = validar_porcentaje(request.form.get("p_avance_final_md", ""), "% Avance final MD")
+        errores.extend(e)
+        ok_pafc, p_avance_final_conv, e = validar_porcentaje(request.form.get("p_avance_final_conv", ""), "% Avance final conversión")
+        errores.extend(e)
+
+        ok_cim, costo_inicial_md, e = validar_decimal(request.form.get("costo_inicial_md", ""), "Costo inicial MD")
+        errores.extend(e)
+        ok_cic, costo_inicial_conv, e = validar_decimal(request.form.get("costo_inicial_conv", ""), "Costo inicial conversión")
+        errores.extend(e)
+        ok_cmp, costo_md_periodo, e = validar_decimal(request.form.get("costo_md_periodo", ""), "Costo MD del período")
+        errores.extend(e)
+        ok_cmop, costo_mod_periodo, e = validar_decimal(request.form.get("costo_mod_periodo", ""), "Costo MOD del período")
+        errores.extend(e)
+        ok_ccifp, costo_cif_periodo, e = validar_decimal(request.form.get("costo_cif_periodo", ""), "Costo CIF del período")
+        errores.extend(e)
+
+        if errores:
+            error = armar_mensaje_error(errores)
+        else:
             info = InformeProduccion(
-                departamento=request.form.get("departamento", ""),
-                periodo=request.form.get("periodo", ""),
-                u_iniciales=int(request.form.get("u_iniciales", "0")),
-                p_avance_inicial_md=float(request.form.get("p_avance_inicial_md", "0")),
-                p_avance_inicial_conv=float(request.form.get("p_avance_inicial_conv", "0")),
-                costo_inicial_md=float(request.form.get("costo_inicial_md", "0")),
-                costo_inicial_conv=float(request.form.get("costo_inicial_conv", "0")),
-                u_comenzadas=int(request.form.get("u_comenzadas", "0")),
-                u_terminadas=int(request.form.get("u_terminadas", "0")),
-                u_finales=int(request.form.get("u_finales", "0")),
-                p_avance_final_md=float(request.form.get("p_avance_final_md", "0")),
-                p_avance_final_conv=float(request.form.get("p_avance_final_conv", "0")),
-                costo_md_periodo=float(request.form.get("costo_md_periodo", "0")),
-                costo_mod_periodo=float(request.form.get("costo_mod_periodo", "0")),
-                costo_cif_periodo=float(request.form.get("costo_cif_periodo", "0")),
+                departamento=departamento,
+                periodo=periodo,
+                u_iniciales=u_iniciales,
+                p_avance_inicial_md=p_avance_inicial_md,
+                p_avance_inicial_conv=p_avance_inicial_conv,
+                costo_inicial_md=costo_inicial_md,
+                costo_inicial_conv=costo_inicial_conv,
+                u_comenzadas=u_comenzadas,
+                u_terminadas=u_terminadas,
+                u_finales=u_finales,
+                p_avance_final_md=p_avance_final_md,
+                p_avance_final_conv=p_avance_final_conv,
+                costo_md_periodo=costo_md_periodo,
+                costo_mod_periodo=costo_mod_periodo,
+                costo_cif_periodo=costo_cif_periodo,
             )
             info = calcular_informe(info)
             if info.error:
@@ -202,10 +267,8 @@ def procesos_informe():
             else:
                 resultado = ultimo_informe = info
                 flash("Informe de producción calculado correctamente.", "success")
-        except (ValueError, TypeError):
-            error = "Verifique los valores ingresados (números válidos)."
 
-    return render_template("procesos/informe.html", resultado=resultado, error=error)
+    return render_template("procesos/informe.html", resultado=resultado, error=error, old=request.form)
 
 
 # =====================================================================
@@ -228,24 +291,52 @@ def abc_productos():
         pvs = request.form.getlist("pv[]")
 
         productos = []
+        errores_globales = []
         for i in range(len(nombres)):
-            try:
-                productos.append(Producto(
-                    nombre=nombres[i].strip(),
-                    mano_obra_directa=float(mods[i] or 0),
-                    materiales_directos=float(mds[i] or 0),
-                    unidades_producidas=int(unds[i] or 0),
-                    precio_venta_unitario=float(pvs[i] or 0),
-                ))
-            except (ValueError, IndexError):
-                pass
+            errores = []
+            ok_nom, nombre, e = validar_texto(nombres[i] if i < len(nombres) else "", f"Producto #{i+1} - Nombre",
+                                              min_len=2, max_len=100)
+            errores.extend(e)
+            ok_mod, mod, e = validar_decimal(mods[i] if i < len(mods) else "", f"Producto #{i+1} - MOD")
+            errores.extend(e)
+            ok_md, md, e = validar_decimal(mds[i] if i < len(mds) else "", f"Producto #{i+1} - MD")
+            errores.extend(e)
+            ok_und, und, e = validar_entero_positivo(unds[i] if i < len(unds) else "", f"Producto #{i+1} - Unidades")
+            errores.extend(e)
+            ok_pv, pv, e = validar_decimal(pvs[i] if i < len(pvs) else "", f"Producto #{i+1} - Precio venta")
+            errores.extend(e)
+
+            if errores:
+                errores_globales.extend(errores)
+                continue
+
+            p = Producto(
+                nombre=nombre,
+                mano_obra_directa=mod,
+                materiales_directos=md,
+                unidades_producidas=und,
+                precio_venta_unitario=pv,
+            )
+            errores_validar = p.validar()
+            if errores_validar:
+                errores_globales.extend(errores_validar)
+                continue
+            productos.append(p)
+
+        if errores_globales:
+            flash(armar_mensaje_error(errores_globales), "error")
+            return render_template("abc/productos.html", caso=caso_abc,
+                                   old_nombres=nombres, old_mods=mods, old_mds=mds,
+                                   old_unds=unds, old_pvs=pvs)
 
         if productos:
             caso_abc.productos = productos
             flash(f"{len(productos)} producto(s) guardado(s).", "success")
         else:
             flash("Debe ingresar al menos un producto válido.", "error")
-            return render_template("abc/productos.html", caso=caso_abc)
+            return render_template("abc/productos.html", caso=caso_abc,
+                                   old_nombres=nombres, old_mods=mods, old_mds=mds,
+                                   old_unds=unds, old_pvs=pvs)
 
         return redirect(url_for("abc_tradicional"))
 
@@ -258,18 +349,23 @@ def abc_productos():
 @app.route("/abc/tradicional", methods=["GET", "POST"])
 def abc_tradicional():
     if request.method == "POST":
-        try:
-            cif = float(request.form.get("cif_estimado", "0"))
-            base = float(request.form.get("base_asignacion", "0"))
-            if cif < 0 or base <= 0:
-                raise ValueError
-            caso_abc.cif_estimado_total = cif
-            caso_abc.base_asignacion_tradicional = base
-            caso_abc.origen_base = request.form.get("origen_base", "")
-            flash("CIF tradicional guardado.", "success")
-        except (ValueError, TypeError):
-            flash("Verifique los valores (CIF ≥ 0, base > 0).", "error")
-            return render_template("abc/tradicional.html", caso=caso_abc)
+        errores = []
+        ok_cif, cif, e = validar_decimal(request.form.get("cif_estimado", ""), "CIF estimado total")
+        errores.extend(e)
+        ok_base, base, e = validar_decimal_positivo(request.form.get("base_asignacion", ""), "Base de asignación")
+        errores.extend(e)
+        ok_org, origen_base, e = validar_texto(request.form.get("origen_base", ""), "Origen de la base",
+                                               min_len=2, max_len=200)
+        errores.extend(e)
+
+        if errores:
+            flash(armar_mensaje_error(errores), "error")
+            return render_template("abc/tradicional.html", caso=caso_abc, old=request.form)
+
+        caso_abc.cif_estimado_total = cif
+        caso_abc.base_asignacion_tradicional = base
+        caso_abc.origen_base = origen_base
+        flash("CIF tradicional guardado.", "success")
         return redirect(url_for("abc_actividades"))
 
     return render_template("abc/tradicional.html", caso=caso_abc)
@@ -289,23 +385,50 @@ def abc_actividades():
         valores = request.form.getlist("vae[]")
 
         partidas = []
+        errores_globales = []
         for i in range(len(nombres)):
-            try:
-                partidas.append(PartidaCIF(
-                    nombre=nombres[i].strip(),
-                    costo_anual=float(costos[i] or 0),
-                    impulsador=impulsores[i].strip(),
-                    valor_anual_estimado=float(valores[i] or 0),
-                ))
-            except (ValueError, IndexError):
-                pass
+            errores = []
+            ok_nom, nombre, e = validar_texto(nombres[i] if i < len(nombres) else "", f"Actividad #{i+1} - Nombre",
+                                              min_len=2, max_len=100)
+            errores.extend(e)
+            ok_cost, costo, e = validar_decimal(costos[i] if i < len(costos) else "", f"Actividad #{i+1} - Costo anual")
+            errores.extend(e)
+            ok_imp, impulsador, e = validar_texto(impulsores[i] if i < len(impulsores) else "", f"Actividad #{i+1} - Impulsador",
+                                                  min_len=2, max_len=100)
+            errores.extend(e)
+            ok_vae, vae, e = validar_decimal_positivo(valores[i] if i < len(valores) else "", f"Actividad #{i+1} - VAE")
+            errores.extend(e)
+
+            if errores:
+                errores_globales.extend(errores)
+                continue
+
+            p = PartidaCIF(
+                nombre=nombre,
+                costo_anual=costo,
+                impulsador=impulsador,
+                valor_anual_estimado=vae,
+            )
+            errores_validar = p.validar()
+            if errores_validar:
+                errores_globales.extend(errores_validar)
+                continue
+            partidas.append(p)
+
+        if errores_globales:
+            flash(armar_mensaje_error(errores_globales), "error")
+            return render_template("abc/actividades.html", caso=caso_abc,
+                                   old_nombres=nombres, old_costos=costos,
+                                   old_impulsores=impulsores, old_valores=valores)
 
         if partidas:
             caso_abc.partidas_cif = partidas
             flash(f"{len(partidas)} actividad(es) guardada(s).", "success")
         else:
             flash("Debe ingresar al menos una actividad válida.", "error")
-            return render_template("abc/actividades.html", caso=caso_abc)
+            return render_template("abc/actividades.html", caso=caso_abc,
+                                   old_nombres=nombres, old_costos=costos,
+                                   old_impulsores=impulsores, old_valores=valores)
         return redirect(url_for("abc_consumos"))
 
     return render_template("abc/actividades.html", caso=caso_abc)
@@ -318,14 +441,22 @@ def abc_actividades():
 def abc_consumos():
     if request.method == "POST":
         consumos = {}
+        errores_globales = []
         for producto in caso_abc.productos:
             consumos[producto.nombre] = {}
             for partida in caso_abc.partidas_cif:
                 key = f"consumo_{producto.nombre}_{partida.impulsador}"
-                try:
-                    consumos[producto.nombre][partida.impulsador] = float(request.form.get(key, "0"))
-                except (ValueError, TypeError):
-                    consumos[producto.nombre][partida.impulsador] = 0.0
+                ok, valor, e = validar_decimal(request.form.get(key, ""),
+                                               f"Consumo {partida.impulsador} - {producto.nombre}")
+                if not ok:
+                    errores_globales.extend(e)
+                consumos[producto.nombre][partida.impulsador] = valor if ok else 0.0
+
+        if errores_globales:
+            flash(armar_mensaje_error(errores_globales), "error")
+            return render_template("abc/consumos.html", caso=caso_abc, error="; ".join(errores_globales[:5]),
+                                   old=request.form)
+
         caso_abc.consumos = consumos
 
         from src.calculos.abc import calcular_todo

@@ -1,73 +1,86 @@
-﻿# AGENTS.md - Sistema de Costeo ABC
+﻿# AGENTS.md — Sistema de Costeo (Flask)
 
 ## Run
 
 ```bash
 pip install -r requirements.txt
-python main.py
+python app.py
 ```
 
-Single dependency: `customtkinter>=6.0.0`. No build step, no test runner, no linter/formatter config.
+Dependencias: `flask>=3.0.0`, `pytest` (dev).
+
+## Testing
+
+```bash
+pip install pytest
+pytest tests/ -v
+```
+
+Los tests cubren 3 fases:
+
+| Fase | Descripción | Tests |
+|------|------------|-------|
+| **FASE 1** | Validaciones estrictas (no-negatividad, % range, flujo físico, división por cero) | 25 |
+| **FASE 2** | Exactitud de cálculos (Órdenes, Procesos, ABC) | 11 |
+| **FASE 3** | No-regresión tras correcciones | 2 |
+
+Archivo: `tests/test_costos_especificos.py` — usa Flask test client + asserts directos.
 
 ## Architecture
 
-Flat package layout under `src/`. Each subpackage has exactly one module:
-- `src/modelos/modelos.py` — domain classes: `Producto`, `PartidaCIF`, `Caso`
-- `src/calculos/calculos.py` — `calcular_todo(caso)`, `calcular_costeo_tradicional(caso)`, `calcular_costeo_abc(caso)`
-- `src/ui/app.py` — single `App(ctk.CTk)` class, 6-step wizard (index 0-5)
-- `src/datos/caso_joaa.py` — `crear_caso_joaa()` factory; **this is the source of truth for JOAA data**
-- `src/persistencia/persistencia.py` — `guardar_caso()`, `cargar_caso()` via JSON
+```
+sistema_costeo/
+├── app.py                         # Flask: rutas, f_soles filter, flash messages
+├── tests/
+│   └── test_costos_especificos.py # 38 tests, 3 fases
+├── src/
+│   ├── estado.py                  # Estado global en memoria
+│   ├── datos/
+│   │   └── caso_joaa.py           # Datos JOAA de ejemplo
+│   ├── modelos/
+│   │   ├── abc.py                 # Producto, PartidaCIF, Caso
+│   │   ├── inventario.py          # Lote, MovimientoKardex
+│   │   ├── orden_trabajo.py       # OrdenDeTrabajo
+│   │   └── proceso.py             # InformeProduccion
+│   └── calculos/
+│       ├── abc.py                 # calcular_todo, calcular_costeo_abc
+│       ├── inventario.py          # PEPS (ingresar_lote, requisicion)
+│       ├── ordenes.py             # calcular_costo_orden
+│       └── procesos.py            # calcular_informe (promedio ponderado)
+└── templates/                     # Jinja2 + Tailwind CSS v3 CDN
+```
 
-`main.py` → `src.ui.app.iniciar_app()`.
+Relative imports: `from ..modelos.abc import ...`.
 
-Relative imports use `from ..modelos.modelos import ...` pattern.
+## Validaciones implementadas
+
+| Regla | Módulo | Ubicación |
+|-------|--------|-----------|
+| No-negatividad (campos monetarios, horas, tasas, unidades) | Todas las rutas POST | `app.py` — validación antes de crear modelos |
+| Porcentajes 0-100% (avance final MD y conversión) | Procesos | `app.py:procesos_informe()` |
+| Ecuación de flujo físico: (U. iniciales + U. comenzadas) == (U. terminadas + U. finales) | Procesos | `src/calculos/procesos.py:9-14` |
+| División por cero: VAE > 0, base tradicional > 0, prod. equivalente > 0 | ABC + Procesos | `src/modelos/abc.py`, `src/calculos/procesos.py` |
+| Validación de modelo (`.validar()`) | ABC | `app.py` rutas productos y actividades |
 
 ## Domain terminology
 
 | Term | Meaning |
 |---|---|
-| **CIF** | Costos Indirectos de Fabricacion — total indirect costs |
-| **CIFA** | CIF Aplicados — the portion of CIF assigned to a product (always use "CIFA" in UI, never "CIF aplicado") |
-| **Partida CIF** | A line item breaking down CIF into activities (e.g., preparation, material handling) |
-| **Impulsador de costos** | Cost driver — the variable that distributes a CIF item across products |
-| **Tasa tradicional** | Single rate: `CIF total / base de asignacion`, the traditional costing factor |
+| **CIF** | Costos Indirectos de Fabricacion |
+| **CIFA** | CIF Aplicados (portion of CIF assigned to a product) |
+| **Partida CIF** | Activity line item (preparacion, manejo, etc.) |
+| **Impulsador de costos** | Cost driver |
+| **Tasa tradicional** | `CIF total / base de asignacion` |
+| **VAE** | Valor Anual Estimado del impulsador |
 
-All monetary values in **soles peruanos (S/.)**. All UI text in **Spanish**.
+All values in **S/. (soles peruanos)**. UI in **Spanish**.
 
-## Formulas (as implemented in code)
+## Formulas
 
-**Tradicional:**
-```
-tasa = CIF_estimado_total / base_asignacion_tradicional
-CIFA_producto = mano_obra_directa * tasa
-costo_total = materiales_directos + mano_obra_directa + CIFA
-costo_unitario = costo_total / unidades_producidas
-margen = precio_venta_unitario - costo_unitario
-```
+**Tradicional:** `tasa = CIF_total / base` → `CIFA = MOD * tasa` → `costo_total = MD + MOD + CIFA`
 
-**ABC:**
-```
-costo_por_unidad = costo_anual_partida / valor_anual_estimado_impulsador
-CIFA_parcial = consumo_impulsador * costo_por_unidad
-CIFA_ABC = sum(CIFA_parciales)
-costo_total = materiales_directos + mano_obra_directa + CIFA_ABC
-costo_unitario = costo_total / unidades_producidas
-margen = precio_venta_unitario - costo_unitario
-```
+**ABC:** `costo_por_unidad = costo_anual / VAE` → `CIFA_parcial = consumo * costo_por_unidad` → `CIFA_ABC = sum(CIFA_parciales)`
 
-## Important: JOAA data mismatch
+**Procesos (promedio ponderado):** `PE = u_term + u_final * (%avance/100)` → `costo_unit = (costo_inicial + costo_periodo) / PE` → distrubución por PE
 
-The example data in this file's older revision (sections 3.x) does **not** match the code in `src/datos/caso_joaa.py`. The code is the source of truth. Key differences:
-- MO Pala: code uses 91,800 (not 3,000,000), Podadora: 12,000 (not 8,000,000)
-- Materials: Pala 153,000, Podadora 48,000
-- Units: Pala 85,000, Podadora 800
-
-If you need JOAA numbers, read `src/datos/caso_joaa.py` directly.
-
-## UI notes
-
-- 6-step wizard: Inicio(0) → Productos(1) → CIF Tradicional(2) → Actividades(3) → Consumos(4) → Resultados(5)
-- Orange professional palette defined as `CLR_*` constants in `app.py`
-- All monetary formatting via `f_soles(valor: float) -> str` returning `"S/. X,XXX.XX"`
-- Sensitivity analysis sliders on step 5 recalculate everything in real-time
-- Results tab has 4 sub-tabs: Tradicional, ABC, Comparacion, Actividades
+**Órdenes:** `CIF_aplicado = tasa_cif * base_cif_real` → `costo_total = CMD + MOD + CIF_aplicado`

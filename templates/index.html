@@ -1,0 +1,101 @@
+{% extends "base.html" %}
+{% block title %}Dashboard - Sistema de Costeo{% endblock %}
+
+{% block breadcrumb %}
+<nav class="text-xs text-txt-sec mb-4">
+    <span class="text-navy-900 font-medium">Dashboard</span>
+</nav>
+{% endblock %}
+
+{% block content %}
+<div class="mb-6">
+    <h1 class="text-2xl font-bold text-navy-900">Dashboard</h1>
+    <p class="text-txt-sec mt-1">Resumen general del sistema de costeo</p>
+</div>
+
+<div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
+    <a href="{{ url_for('inventario_dashboard') }}" class="block bg-white rounded-xl border border-gray-200 p-5 hover:shadow-md transition-shadow">
+        <div class="flex items-center gap-3">
+            <div class="p-2.5 bg-navy-900/10 rounded-lg">
+                <svg class="w-6 h-6 text-navy-900" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
+            </div>
+            <div>
+                <p class="text-xs text-txt-sec uppercase tracking-wider">Materia Prima</p>
+                <p class="text-xl font-bold text-navy-900">{{ saldo_mp|soles }}</p>
+                <p class="text-xs text-txt-sec">{{ mp_lotes|length }} lote(s) en almacén</p>
+            </div>
+        </div>
+    </a>
+
+    <a href="{{ url_for('ordenes_listar') }}" class="block bg-white rounded-xl border border-gray-200 p-5 hover:shadow-md transition-shadow">
+        <div class="flex items-center gap-3">
+            <div class="p-2.5 bg-leaf-500/10 rounded-lg">
+                <svg class="w-6 h-6 text-leaf-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+            </div>
+            <div>
+                <p class="text-xs text-txt-sec uppercase tracking-wider">Órdenes</p>
+                <p class="text-xl font-bold text-navy-900">{{ ordenes_abiertas }}</p>
+                <p class="text-xs text-txt-sec">órdenes abiertas de {{ ordenes|length }} total</p>
+            </div>
+        </div>
+    </a>
+
+    <a href="{{ url_for('abc_resultados') }}" class="block bg-white rounded-xl border border-gray-200 p-5 hover:shadow-md transition-shadow">
+        <div class="flex items-center gap-3">
+            <div class="p-2.5 bg-copper-500/10 rounded-lg">
+                <svg class="w-6 h-6 text-copper-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+            </div>
+            <div>
+                <p class="text-xs text-txt-sec uppercase tracking-wider">Costeo ABC</p>
+                <p class="text-xl font-bold text-navy-900">{{ num_productos_abc }}</p>
+                <p class="text-xs text-txt-sec">producto(s) en el caso actual</p>
+            </div>
+        </div>
+    </a>
+</div>
+
+{% if ultima_orden %}
+<div class="bg-white rounded-xl border border-gray-200 p-5 mb-6">
+    <h2 class="text-sm font-semibold text-navy-900 uppercase tracking-wider mb-3">Última Orden de Trabajo</h2>
+    <div class="grid grid-cols-4 gap-4 text-sm">
+        <div>
+            <span class="text-txt-sec text-xs">N° Orden</span>
+            <p class="font-medium">{{ ultima_orden.numero_orden }}</p>
+        </div>
+        <div>
+            <span class="text-txt-sec text-xs">Cliente</span>
+            <p class="font-medium">{{ ultima_orden.cliente }}</p>
+        </div>
+        <div>
+            <span class="text-txt-sec text-xs">Costo Total</span>
+            <p class="font-medium">{{ ultima_orden.costo_total|soles }}</p>
+        </div>
+        <div>
+            <span class="text-txt-sec text-xs">Estado</span>
+            <p class="font-medium {% if ultima_orden.estado == 'abierta' %}text-leaf-500{% else %}text-txt-sec{% endif %}">
+                {{ ultima_orden.estado|capitalize }}
+            </p>
+        </div>
+    </div>
+</div>
+{% endif %}
+
+<div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+    <a href="{{ url_for('inventario_dashboard') }}" class="block bg-white rounded-xl border border-gray-200 p-4 text-center hover:shadow-md transition-shadow">
+        <p class="text-sm font-semibold text-navy-900">Inventario</p>
+        <p class="text-xs text-txt-sec mt-1">Gestionar lotes y kardex</p>
+    </a>
+    <a href="{{ url_for('ordenes_listar') }}" class="block bg-white rounded-xl border border-gray-200 p-4 text-center hover:shadow-md transition-shadow">
+        <p class="text-sm font-semibold text-navy-900">Órdenes de Trabajo</p>
+        <p class="text-xs text-txt-sec mt-1">Crear y gestionar órdenes</p>
+    </a>
+    <a href="{{ url_for('procesos_informe') }}" class="block bg-white rounded-xl border border-gray-200 p-4 text-center hover:shadow-md transition-shadow">
+        <p class="text-sm font-semibold text-navy-900">Costeo por Procesos</p>
+        <p class="text-xs text-txt-sec mt-1">Informe de producción</p>
+    </a>
+    <a href="{{ url_for('abc_productos') }}" class="block bg-white rounded-xl border border-gray-200 p-4 text-center hover:shadow-md transition-shadow">
+        <p class="text-sm font-semibold text-navy-900">Costeo ABC</p>
+        <p class="text-xs text-txt-sec mt-1">Comparación Tradicional vs ABC</p>
+    </a>
+</div>
+{% endblock %}

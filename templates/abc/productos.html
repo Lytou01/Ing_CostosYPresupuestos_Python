@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% block title %}ABC - Productos{% endblock %}
+
+{% block breadcrumb %}
+<nav class="text-xs text-txt-sec mb-4">
+    <a href="{{ url_for('index') }}" class="hover:text-navy-900">Dashboard</a>
+    <span class="mx-1">/</span>
+    <span class="text-navy-900 font-medium">ABC · Productos</span>
+</nav>
+{% endblock %}
+
+{% block content %}
+<div class="mb-6">
+    <h1 class="text-2xl font-bold text-navy-900">Paso 1 — Productos</h1>
+    <p class="text-txt-sec mt-1">Defina los productos del caso de costeo</p>
+</div>
+
+<form method="POST" id="productos-form">
+    <div class="bg-white rounded-xl border border-gray-200 p-5">
+        <div class="overflow-x-auto">
+            <table class="w-full text-sm" id="productos-table">
+                <thead>
+                    <tr class="text-left text-txt-sec border-b border-gray-200">
+                        <th class="px-3 py-2 font-medium">Producto</th>
+                        <th class="px-3 py-2 font-medium text-right">Mano de Obra Directa (S/.)</th>
+                        <th class="px-3 py-2 font-medium text-right">Materiales Directos (S/.)</th>
+                        <th class="px-3 py-2 font-medium text-right">Unidades Producidas</th>
+                        <th class="px-3 py-2 font-medium text-right">Precio Venta Unitario (S/.)</th>
+                        <th class="px-3 py-2 w-10"></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for p in caso.productos %}
+                    <tr class="border-b border-gray-100">
+                        <td class="px-3 py-2"><input type="text" name="nombre[]" value="{{ p.nombre }}" class="w-full px-2 py-1.5 border border-gray-300 rounded text-sm"></td>
+                        <td class="px-3 py-2"><input type="number" step="any" min="0" name="mod[]" value="{{ p.mano_obra_directa }}" class="w-full px-2 py-1.5 border border-gray-300 rounded text-sm text-right"></td>
+                        <td class="px-3 py-2"><input type="number" step="any" min="0" name="md[]" value="{{ p.materiales_directos }}" class="w-full px-2 py-1.5 border border-gray-300 rounded text-sm text-right"></td>
+                        <td class="px-3 py-2"><input type="number" min="1" step="1" name="unidades[]" value="{{ p.unidades_producidas }}" class="w-full px-2 py-1.5 border border-gray-300 rounded text-sm text-right"></td>
+                        <td class="px-3 py-2"><input type="number" step="any" min="0" name="pv[]" value="{{ p.precio_venta_unitario }}" class="w-full px-2 py-1.5 border border-gray-300 rounded text-sm text-right"></td>
+                        <td class="px-3 py-2 text-center">
+                            <button type="button" onclick="this.closest('tr').remove()" class="text-red-400 hover:text-red-600 transition-colors">
+                                <svg class="w-4 h-4 inline" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                            </button>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <button type="button" onclick="agregarFila()" class="mt-3 text-sm text-navy-900 font-medium hover:underline">
+            + Agregar producto
+        </button>
+    </div>
+
+    <div class="mt-6 flex justify-between items-center">
+        <div class="text-sm text-txt-sec">Complete los datos de cada producto y continúe al método tradicional.</div>
+        <button type="submit" class="px-6 py-2.5 bg-navy-900 text-white rounded-lg text-sm font-medium hover:bg-navy-900/90 transition-colors">
+            Siguiente: CIF Tradicional →
+        </button>
+    </div>
+</form>
+
+<script>
+function agregarFila() {
+    const tbody = document.querySelector('#productos-table tbody');
+    const tr = document.createElement('tr');
+    tr.className = 'border-b border-gray-100';
+    tr.innerHTML = `
+        <td class="px-3 py-2"><input type="text" name="nombre[]" class="w-full px-2 py-1.5 border border-gray-300 rounded text-sm"></td>
+        <td class="px-3 py-2"><input type="number" step="any" min="0" name="mod[]" value="0" class="w-full px-2 py-1.5 border border-gray-300 rounded text-sm text-right"></td>
+        <td class="px-3 py-2"><input type="number" step="any" min="0" name="md[]" value="0" class="w-full px-2 py-1.5 border border-gray-300 rounded text-sm text-right"></td>
+        <td class="px-3 py-2"><input type="number" min="1" step="1" name="unidades[]" value="1" class="w-full px-2 py-1.5 border border-gray-300 rounded text-sm text-right"></td>
+        <td class="px-3 py-2"><input type="number" step="any" min="0" name="pv[]" value="0" class="w-full px-2 py-1.5 border border-gray-300 rounded text-sm text-right"></td>
+        <td class="px-3 py-2 text-center">
+            <button type="button" onclick="this.closest('tr').remove()" class="text-red-400 hover:text-red-600 transition-colors">
+                <svg class="w-4 h-4 inline" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
+        </td>
+    `;
+    tbody.appendChild(tr);
+}
+</script>
+{% endblock %}

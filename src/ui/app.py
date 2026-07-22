@@ -67,8 +67,57 @@ class App(ctk.CTk):
         self.pasos = ["Inicio", "Productos", "CIF Tradicional", "Actividades", "Consumos", "Resultados"]
         self.frame_contenido = ctk.CTkFrame(self, fg_color=CLR_FONDO)
         self.frame_contenido.pack(fill="both", expand=True, padx=15, pady=15)
+        self._tabla_labels = {}
+        self._tabla_head_labels = {}
         self.mostrar_paso(0)
 
+    # ------------------------------------------------------------------
+    # validacion de entrada
+    # ------------------------------------------------------------------
+    @staticmethod
+    def _filtro_decimal(action, new_value, change_char):
+        if action != "1":
+            return True
+        if new_value == "":
+            return True
+        if change_char == "":
+            return True
+        allowed = set("0123456789.")
+        if change_char not in allowed:
+            return False
+        if new_value.count(".") > 1:
+            return False
+        for c in new_value:
+            if c not in allowed:
+                return False
+        return True
+
+    @staticmethod
+    def _filtro_entero(action, new_value, change_char):
+        if action != "1":
+            return True
+        if new_value == "":
+            return True
+        return new_value.isdigit()
+
+    def _crear_entry_decimal(self, parent, **kwargs):
+        e = ctk.CTkEntry(parent, **kwargs)
+        vcmd = (self.register(self._filtro_decimal), "%d", "%P", "%S")
+        e._entry.configure(validate="key", validatecommand=vcmd)
+        return e
+
+    def _crear_entry_entero(self, parent, **kwargs):
+        e = ctk.CTkEntry(parent, **kwargs)
+        vcmd = (self.register(self._filtro_entero), "%d", "%P", "%S")
+        e._entry.configure(validate="key", validatecommand=vcmd)
+        return e
+
+    def _crear_entry_texto(self, parent, **kwargs):
+        return ctk.CTkEntry(parent, **kwargs)
+
+    # ------------------------------------------------------------------
+    # Navegacion
+    # ------------------------------------------------------------------
     def mostrar_paso(self, indice: int):
         for w in self.frame_contenido.winfo_children():
             w.destroy()
@@ -242,15 +291,20 @@ class App(ctk.CTk):
             btn_del.pack(side="right", padx=10, pady=5)
             campos = ctk.CTkFrame(pf, fg_color="transparent")
             campos.pack(fill="x", padx=12, pady=10)
-            for col, (lbl, val, w) in enumerate([
-                ("Nombre del producto", nombre, 240),
-                ("Costo de mano de obra directa (S/.)", mo, 210),
-                ("Costo de materiales directos (S/.)", mat, 210),
-                ("Unidades producidas", uds, 160),
-                ("Precio de venta unitario (S/.)", precio, 195),
+            for col, (lbl, val, w, tipo) in enumerate([
+                ("Nombre del producto", nombre, 240, "texto"),
+                ("Costo de mano de obra directa (S/.)", mo, 210, "decimal"),
+                ("Costo de materiales directos (S/.)", mat, 210, "decimal"),
+                ("Unidades producidas", uds, 160, "entero"),
+                ("Precio de venta unitario (S/.)", precio, 195, "decimal"),
             ]):
                 ctk.CTkLabel(campos, text=lbl, font=F_PEQ, text_color="#8D6E63").grid(row=0, column=col, padx=6, sticky="w")
-                e = ctk.CTkEntry(campos, font=F_NORMAL, width=w)
+                if tipo == "decimal":
+                    e = self._crear_entry_decimal(campos, font=F_NORMAL, width=w)
+                elif tipo == "entero":
+                    e = self._crear_entry_entero(campos, font=F_NORMAL, width=w)
+                else:
+                    e = self._crear_entry_texto(campos, font=F_NORMAL, width=w)
                 e.grid(row=1, column=col, padx=6, pady=(3, 0))
                 if val: e.insert(0, val)
                 setattr(pf, f"entry_{col}", e)
@@ -321,18 +375,22 @@ class App(ctk.CTk):
         ctk.CTkLabel(card, text="Parametros del costeo tradicional", font=F_ENCABEZADO,
                     text_color=CLR_TITULO).pack(padx=25, pady=(20, 15), anchor="w")
 
-        for txt_lbl, attr, ayuda in [
+        for txt_lbl, attr, ayuda, tipo in [
             ("CIF estimado total (S/.)", "cif_estimado_total",
-             "Monto total estimado de Costos Indirectos de Fabricacion."),
+             "Monto total estimado de Costos Indirectos de Fabricacion.", "decimal"),
             ("Base de asignacion tradicional (S/.)", "base_asignacion_tradicional",
-             "Ej: suma de mano de obra directa, horas maquina, etc."),
+             "Ej: suma de mano de obra directa, horas maquina, etc.", "decimal"),
             ("Origen de la base de asignacion", "origen_base",
-             "Describa de donde proviene esta base."),
+             "Describa de donde proviene esta base.", "texto"),
         ]:
             row = ctk.CTkFrame(card, fg_color="transparent")
             row.pack(fill="x", padx=25, pady=6)
             ctk.CTkLabel(row, text=txt_lbl, font=F_NORMAL, width=300, anchor="w").pack(side="left")
-            e = ctk.CTkEntry(row, font=F_NORMAL, width=420 if attr == "origen_base" else 320)
+            w = 420 if attr == "origen_base" else 320
+            if tipo == "decimal":
+                e = self._crear_entry_decimal(row, font=F_NORMAL, width=w)
+            else:
+                e = self._crear_entry_texto(row, font=F_NORMAL, width=w)
             e.pack(side="left", padx=15)
             e.insert(0, str(getattr(self.caso, attr, "")) if getattr(self.caso, attr, "") != 0 else "")
             ctk.CTkLabel(row, text=ayuda, font=F_PEQ, text_color=CLR_HELP).pack(side="left", padx=10)
@@ -435,16 +493,20 @@ class App(ctk.CTk):
             datos.pack(fill="x", padx=12, pady=10)
             datos.configure(height=40)
 
-            e0 = ctk.CTkEntry(datos, font=F_TABLA, width=AW); e0.place(x=0, y=0); e0.insert(0, nombre)
+            e0 = self._crear_entry_texto(datos, font=F_TABLA, width=AW)
+            e0.place(x=0, y=0); e0.insert(0, nombre)
             setattr(pf, "entry_0", e0)
             x2 = AW + gap
-            e1 = ctk.CTkEntry(datos, font=F_TABLA, width=CW); e1.place(x=x2, y=0); e1.insert(0, costo)
+            e1 = self._crear_entry_decimal(datos, font=F_TABLA, width=CW)
+            e1.place(x=x2, y=0); e1.insert(0, costo)
             e1.bind("<KeyRelease>", _recalc); setattr(pf, "entry_1", e1)
             x2 += CW + gap
-            e2 = ctk.CTkEntry(datos, font=F_TABLA, width=IW); e2.place(x=x2, y=0); e2.insert(0, imp)
+            e2 = self._crear_entry_texto(datos, font=F_TABLA, width=IW)
+            e2.place(x=x2, y=0); e2.insert(0, imp)
             setattr(pf, "entry_2", e2)
             x2 += IW + gap
-            e3 = ctk.CTkEntry(datos, font=F_TABLA, width=VW); e3.place(x=x2, y=0); e3.insert(0, valor)
+            e3 = self._crear_entry_decimal(datos, font=F_TABLA, width=VW)
+            e3.place(x=x2, y=0); e3.insert(0, valor)
             e3.bind("<KeyRelease>", _recalc); setattr(pf, "entry_3", e3)
             x2 += VW + gap
             pf.lbl_costo = ctk.CTkLabel(datos, text="-", font=F_TABLA,
@@ -532,7 +594,7 @@ class App(ctk.CTk):
             for i, partida in enumerate(self.caso.partidas_cif):
                 partida.calcular_costo_por_unidad(); r = i + 1
                 ctk.CTkLabel(datos, text=partida.impulsador, font=F_TABLA).grid(row=r, column=0, padx=12, pady=5, sticky="w")
-                entry = ctk.CTkEntry(datos, font=F_TABLA, width=170)
+                entry = self._crear_entry_decimal(datos, font=F_TABLA, width=170)
                 entry.grid(row=r, column=1, padx=12, pady=5)
                 val = self.caso.consumos.get(producto.nombre, {}).get(partida.impulsador, 0.0)
                 entry.insert(0, str(int(val)) if val == int(val) else str(val))
@@ -574,6 +636,9 @@ class App(ctk.CTk):
     # PASO 5: RESULTADOS
     # =====================================================================
     def _mostrar_resultados(self):
+        self._tabla_labels.clear()
+        self._tabla_head_labels.clear()
+
         self._cabecera_paso("Resultados: comparacion de metodos de costeo",
                            "Compare costo unitario y margen de rentabilidad: Tradicional vs ABC.")
 
@@ -587,10 +652,10 @@ class App(ctk.CTk):
 
         tabs.add("  Tradicional  "); tabs.add("  ABC  "); tabs.add("  Comparacion  "); tabs.add("  Actividades  ")
 
-        self._tbl_trad(tabs.tab("  Tradicional  "))
-        self._tbl_abc(tabs.tab("  ABC  "))
-        self._tbl_comp(tabs.tab("  Comparacion  "))
-        self._tbl_resumen(tabs.tab("  Actividades  "))
+        self._tbl_trad(tabs.tab("  Tradicional  "), "trad")
+        self._tbl_abc(tabs.tab("  ABC  "), "abc")
+        self._tbl_comp(tabs.tab("  Comparacion  "), "comp")
+        self._tbl_resumen(tabs.tab("  Actividades  "), "act")
 
         # ---- Sensibilidad con sliders (panel fijo abajo) ----
         sens_frame = ctk.CTkFrame(self.frame_contenido, fg_color=CLR_FONDO_CARD, corner_radius=10,
@@ -632,7 +697,7 @@ class App(ctk.CTk):
         else:
             s_mo0 = None
 
-        # Slider 3: MO Podadora/Segundo producto  
+        # Slider 3: MO Podadora/Segundo producto
         if len(self.caso.productos) > 1:
             col3 = ctk.CTkFrame(sliders_row, fg_color="transparent")
             col3.pack(side="left", fill="x", expand=True, padx=8)
@@ -677,11 +742,11 @@ class App(ctk.CTk):
             if s_mo1: self.caso.productos[1].mano_obra_directa = mo_orig[1] * s_mo1.get()
             if s_uds0: self.caso.productos[0].unidades_producidas = max(1, int(uds_orig[0] * s_uds0.get()))
             calcular_todo(self.caso)
-            # Refrescar tablas
-            self._tbl_trad(tabs.tab("  Tradicional  "))
-            self._tbl_abc(tabs.tab("  ABC  "))
-            self._tbl_comp(tabs.tab("  Comparacion  "))
-            self._tbl_resumen(tabs.tab("  Actividades  "))
+            # Refrescar tablas (in-place via cache)
+            self._tbl_trad(tabs.tab("  Tradicional  "), "trad")
+            self._tbl_abc(tabs.tab("  ABC  "), "abc")
+            self._tbl_comp(tabs.tab("  Comparacion  "), "comp")
+            self._tbl_resumen(tabs.tab("  Actividades  "), "act")
 
         s_cif.configure(command=_on_slider)
         if s_mo0: s_mo0.configure(command=_on_slider)
@@ -705,8 +770,29 @@ class App(ctk.CTk):
                      command=self._exportar_csv).pack(side="right", padx=4)
 
     # ---- Tablas ----
-    def _crear_tabla(self, parent, columnas, filas):
-        for w in parent.winfo_children(): w.destroy()
+    def _crear_tabla(self, parent, columnas, filas, tab_id=None):
+        if tab_id and tab_id in self._tabla_labels:
+            stored = self._tabla_labels[tab_id]
+            head_stored = self._tabla_head_labels.get(tab_id)
+            # Verify widgets still exist and row counts match
+            if (stored and stored[0] and stored[0][0].winfo_exists()
+                    and len(stored) == len(filas)
+                    and head_stored and len(head_stored) == len(columnas)):
+                # Update header
+                head_label: ctk.CTkLabel
+                for c, txt in enumerate(columnas):
+                    head_stored[c].configure(text=txt)
+                # Update cell labels
+                for r, fila in enumerate(filas):
+                    row_labels = stored[r]
+                    for c, (val, negrita, clr) in enumerate(fila):
+                        if c < len(row_labels):
+                            row_labels[c].configure(text=val, text_color=clr or "#3E2723")
+                return
+
+        # Full creation
+        for w in parent.winfo_children():
+            w.destroy()
         container = ctk.CTkFrame(parent, fg_color="transparent")
         container.pack(fill="both", expand=True, padx=5, pady=5)
         canvas = tk.Canvas(container, bg=CLR_FONDO, highlightthickness=0)
@@ -724,18 +810,29 @@ class App(ctk.CTk):
         canvas.bind("<Enter>", lambda e: canvas.bind_all("<MouseWheel>", _mw))
         canvas.bind("<Leave>", lambda e: canvas.unbind_all("<MouseWheel>"))
 
+        head_labels = []
         for c, txt in enumerate(columnas):
-            ctk.CTkLabel(tf, text=txt, font=("Segoe UI", 13, "bold"), text_color="#FFFFFF",
-                        fg_color=CLR_TABLA_HDR, anchor="center").grid(row=0, column=c, sticky="nsew")
+            lbl = ctk.CTkLabel(tf, text=txt, font=("Segoe UI", 13, "bold"), text_color="#FFFFFF",
+                              fg_color=CLR_TABLA_HDR, anchor="center")
+            lbl.grid(row=0, column=c, sticky="nsew")
             tf.grid_columnconfigure(c, weight=1, minsize=max(130, len(txt) * 5))
+            head_labels.append(lbl)
 
+        stored_rows = []
         for r, fila in enumerate(filas):
             bg = CLR_TABLA_EVEN if r % 2 == 0 else CLR_TABLA_ODD
+            row_labels = []
             for c, (val, negrita, clr) in enumerate(fila):
                 fuente = F_TABLA_B if negrita else F_TABLA
-                ctk.CTkLabel(tf, text=val, font=fuente, fg_color=bg,
-                            text_color=clr or "#3E2723", anchor="center" if c > 0 else "w").grid(
-                    row=r + 1, column=c, sticky="nsew", ipadx=8, ipady=3)
+                lbl = ctk.CTkLabel(tf, text=val, font=fuente, fg_color=bg,
+                                  text_color=clr or "#3E2723", anchor="center" if c > 0 else "w")
+                lbl.grid(row=r + 1, column=c, sticky="nsew", ipadx=8, ipady=3)
+                row_labels.append(lbl)
+            stored_rows.append(row_labels)
+
+        if tab_id:
+            self._tabla_labels[tab_id] = stored_rows
+            self._tabla_head_labels[tab_id] = head_labels
 
     def _color_m(self, v):
         try:
@@ -743,7 +840,7 @@ class App(ctk.CTk):
             return CLR_GREEN if n >= 0 else CLR_RED
         except: return "#3E2723"
 
-    def _tbl_trad(self, parent):
+    def _tbl_trad(self, parent, tab_id=None):
         cols = ["Concepto"] + [p.nombre for p in self.caso.productos]
         filas = []
         filas.append([("Tasa distribucion CIF", True, None)]
@@ -763,9 +860,9 @@ class App(ctk.CTk):
             v = f_soles(p.margen_rentabilidad_tradicional)
             m_fila.append((v, True, self._color_m(v)))
         filas.append(m_fila)
-        self._crear_tabla(parent, cols, filas)
+        self._crear_tabla(parent, cols, filas, tab_id)
 
-    def _tbl_abc(self, parent):
+    def _tbl_abc(self, parent, tab_id=None):
         cols = ["Concepto"] + [p.nombre for p in self.caso.productos]
         filas = []
         filas.append([("Materiales directos", False, None)]
@@ -788,9 +885,9 @@ class App(ctk.CTk):
         for p in self.caso.productos:
             v = f_soles(p.margen_rentabilidad_abc); m_fila.append((v, True, self._color_m(v)))
         filas.append(m_fila)
-        self._crear_tabla(parent, cols, filas)
+        self._crear_tabla(parent, cols, filas, tab_id)
 
-    def _tbl_comp(self, parent):
+    def _tbl_comp(self, parent, tab_id=None):
         cols = ["Concepto"]
         for p in self.caso.productos:
             cols += [f"{p.nombre} - Tradicional", f"{p.nombre} - ABC", "Diferencia"]
@@ -813,9 +910,9 @@ class App(ctk.CTk):
                                            "margen_rentabilidad_abc")]:
             _ar(concepto, [(f_soles(getattr(p, attr_t)), f_soles(getattr(p, attr_a)))
                           for p in self.caso.productos])
-        self._crear_tabla(parent, cols, filas)
+        self._crear_tabla(parent, cols, filas, tab_id)
 
-    def _tbl_resumen(self, parent):
+    def _tbl_resumen(self, parent, tab_id=None):
         cols = ["Actividad (Partida CIF)", "Costo anual", "Impulsador de costos",
                 "Valor anual estimado", "Costo x unidad impulsador"]
         cols += [f"Consumo {p.nombre}" for p in self.caso.productos]
@@ -832,7 +929,7 @@ class App(ctk.CTk):
                 c = self.caso.consumos.get(p.nombre, {}).get(partida.impulsador, 0.0)
                 fila.append((f_soles(c * partida.costo_por_unidad_impulsador), False, None))
             filas.append(fila)
-        self._crear_tabla(parent, cols, filas)
+        self._crear_tabla(parent, cols, filas, tab_id)
 
     # =====================================================================
     # Guardar / Exportar

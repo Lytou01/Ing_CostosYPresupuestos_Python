@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+{% block title %}ABC - Actividades{% endblock %}
+
+{% block breadcrumb %}
+<nav class="text-xs text-txt-sec mb-4">
+    <a href="{{ url_for('index') }}" class="hover:text-navy-900">Dashboard</a>
+    <span class="mx-1">/</span>
+    <a href="{{ url_for('abc_productos') }}" class="hover:text-navy-900">Productos</a>
+    <span class="mx-1">/</span>
+    <a href="{{ url_for('abc_tradicional') }}" class="hover:text-navy-900">CIF Tradicional</a>
+    <span class="mx-1">/</span>
+    <span class="text-navy-900 font-medium">Actividades</span>
+</nav>
+{% endblock %}
+
+{% block content %}
+<div class="mb-6">
+    <h1 class="text-2xl font-bold text-navy-900">Paso 3 — Actividades (Partidas CIF)</h1>
+    <p class="text-txt-sec mt-1">Defina las actividades de costos indirectos y sus impulsadores</p>
+</div>
+
+<form method="POST" id="actividades-form" novalidate>
+    <div class="bg-white rounded-xl border border-gray-200 p-5">
+        <div class="overflow-x-auto">
+            <table class="w-full text-sm" id="actividades-table">
+                <thead>
+                    <tr class="text-left text-txt-sec border-b border-gray-200">
+                        <th class="px-3 py-2 font-medium">Actividad</th>
+                        <th class="px-3 py-2 font-medium text-right">Costo Anual (S/.)</th>
+                        <th class="px-3 py-2 font-medium">Impulsador de Costos</th>
+                        <th class="px-3 py-2 font-medium text-right">Valor Anual Estimado</th>
+                        <th class="px-3 py-2 w-10"></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% set a_nombres = old_nombres or [] %}
+                    {% if a_nombres %}
+                    {% for i in range(a_nombres|length) %}
+                    <tr class="border-b border-gray-100">
+                        <td class="px-3 py-2"><input type="text" name="nombre[]" value="{{ a_nombres[i] }}" class="w-full px-2 py-1.5 border border-gray-300 rounded text-sm"></td>
+                        <td class="px-3 py-2"><input type="number" step="any" min="0" name="costo_anual[]" value="{{ old_costos[i] if old_costos and i < old_costos|length else '' }}" class="w-full px-2 py-1.5 border border-gray-300 rounded text-sm text-right"></td>
+                        <td class="px-3 py-2"><input type="text" name="impulsador[]" value="{{ old_impulsores[i] if old_impulsores and i < old_impulsores|length else '' }}" class="w-full px-2 py-1.5 border border-gray-300 rounded text-sm"></td>
+                        <td class="px-3 py-2"><input type="number" step="any" min="0" name="vae[]" value="{{ old_valores[i] if old_valores and i < old_valores|length else '' }}" class="w-full px-2 py-1.5 border border-gray-300 rounded text-sm text-right"></td>
+                        <td class="px-3 py-2 text-center">
+                            <button type="button" onclick="this.closest('tr').remove()" class="text-red-400 hover:text-red-600 transition-colors">
+                                <svg class="w-4 h-4 inline" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                            </button>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                    {% else %}
+                    {% for p in caso.partidas_cif %}
+                    <tr class="border-b border-gray-100">
+                        <td class="px-3 py-2"><input type="text" name="nombre[]" value="{{ p.nombre }}" class="w-full px-2 py-1.5 border border-gray-300 rounded text-sm"></td>
+                        <td class="px-3 py-2"><input type="number" step="any" min="0" name="costo_anual[]" value="{{ p.costo_anual }}" class="w-full px-2 py-1.5 border border-gray-300 rounded text-sm text-right"></td>
+                        <td class="px-3 py-2"><input type="text" name="impulsador[]" value="{{ p.impulsador }}" class="w-full px-2 py-1.5 border border-gray-300 rounded text-sm"></td>
+                        <td class="px-3 py-2"><input type="number" step="any" min="0" name="vae[]" value="{{ p.valor_anual_estimado }}" class="w-full px-2 py-1.5 border border-gray-300 rounded text-sm text-right"></td>
+                        <td class="px-3 py-2 text-center">
+                            <button type="button" onclick="this.closest('tr').remove()" class="text-red-400 hover:text-red-600 transition-colors">
+                                <svg class="w-4 h-4 inline" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                            </button>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                    {% endif %}
+                </tbody>
+            </table>
+        </div>
+
+        <button type="button" onclick="agregarFila()" class="mt-3 text-sm text-navy-900 font-medium hover:underline">
+            + Agregar actividad
+        </button>
+    </div>
+
+    <div class="mt-6 flex justify-between items-center">
+        <a href="{{ url_for('abc_tradicional') }}" class="text-sm text-txt-sec hover:text-navy-900">← Volver a CIF tradicional</a>
+        <button type="submit" class="px-6 py-2.5 bg-navy-900 text-white rounded-lg text-sm font-medium hover:bg-navy-900/90 transition-colors">
+            Siguiente: Consumos →
+        </button>
+    </div>
+</form>
+
+<script>
+function agregarFila() {
+    const tbody = document.querySelector('#actividades-table tbody');
+    const tr = document.createElement('tr');
+    tr.className = 'border-b border-gray-100';
+    tr.innerHTML = `
+        <td class="px-3 py-2"><input type="text" name="nombre[]" class="w-full px-2 py-1.5 border border-gray-300 rounded text-sm"></td>
+        <td class="px-3 py-2"><input type="number" step="any" min="0" name="costo_anual[]" value="0" class="w-full px-2 py-1.5 border border-gray-300 rounded text-sm text-right"></td>
+        <td class="px-3 py-2"><input type="text" name="impulsador[]" class="w-full px-2 py-1.5 border border-gray-300 rounded text-sm"></td>
+        <td class="px-3 py-2"><input type="number" step="any" min="0" name="vae[]" value="0" class="w-full px-2 py-1.5 border border-gray-300 rounded text-sm text-right"></td>
+        <td class="px-3 py-2 text-center">
+            <button type="button" onclick="this.closest('tr').remove()" class="text-red-400 hover:text-red-600 transition-colors">
+                <svg class="w-4 h-4 inline" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
+        </td>
+    `;
+    tbody.appendChild(tr);
+}
+</script>
+{% endblock %}

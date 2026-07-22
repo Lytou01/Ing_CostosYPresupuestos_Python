@@ -1,6 +1,13 @@
 build/
 dist/
 *.spec
+.vercel/
 __pycache__/
 *.pyc
 *.pyo
+.venv/
+venv/
+.env
+*.egg-info/
+.DS_Store
+__pycache__/

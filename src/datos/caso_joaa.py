@@ -1,4 +1,4 @@
-from ..modelos.modelos import Caso, Producto, PartidaCIF
+from ..modelos.abc import Caso, Producto, PartidaCIF
 
 
 def crear_caso_joaa() -> Caso:
